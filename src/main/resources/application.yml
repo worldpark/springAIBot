@@ -6,6 +6,11 @@ spring:
   application:
     name: chat
 
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
+      - org.springframework.ai.model.ollama.autoconfigure.OllamaEmbeddingAutoConfiguration
+
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
@@ -20,6 +25,17 @@ spring:
         initialize-schema: true
     openai:
       api-key: ${OPENAI_API_KEY}
+      embedding:
+        options:
+          model: text-embedding-3-small
+    ollama:
+      base-url: http://192.168.0.9:11434
+      chat:
+        options:
+#          model: qwen3-b-instruct:latest
+          model: gpt-oss:20b
 
-
+app:
+  n8n:
+    webhook-url: https://kimjr.shop:9443/webhook/4e88bfb9-2063-444b-9182-c7698b7a571b
 

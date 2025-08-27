@@ -7,22 +7,30 @@ import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.content.Media;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.image.ImagePrompt;
 import org.springframework.ai.image.ImageResponse;
 import org.springframework.ai.openai.*;
-import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.ai.openai.api.OpenAiAudioApi;
 import org.springframework.ai.openai.audio.speech.SpeechPrompt;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.pgvector.PgVectorStore;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MimeType;
 import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.multipart.MultipartFile;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import spring.ai.chat.common.N8nCalendarTool;
+import spring.ai.chat.common.OcrApi;
+import spring.ai.chat.common.OcrDto;
 
+import java.io.File;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -32,60 +40,101 @@ import java.util.stream.Collectors;
 public class ChatService {
 
     private final ChatClient chatClient;
-    private final OpenAiApi openAiApi;
 
     private final OpenAiImageModel openAiImageModel;
 
-    private final  OpenAiAudioSpeechModel openAiAudioSpeechModel;
+    private final OpenAiAudioSpeechModel openAiAudioSpeechModel;
 
     private final VectorStore vectorStore;
 
+    private final OcrApi ocrApi;
+    private final N8nCalendarTool n8nCalendarTool;
+
+
     public ChatService(
-            ChatClient.Builder chatClientBuilder,
-            OpenAiApi openAiApi,
+//            ChatClient.Builder chatClientBuilder,
             OpenAiImageModel openAiImageModel,
             OpenAiAudioSpeechModel openAiAudioSpeechModel,
-            VectorStore vectorStore
+            OcrApi ocrApi,
+            ChatClient chatClient,
+            JdbcTemplate jdbcTemplate,
+//            EmbeddingModel embeddingModel,
+            N8nCalendarTool n8nCalendarTool,
+            @Qualifier("openAiEmbeddingModel") EmbeddingModel embeddingModel
     ) {
-        OpenAiChatOptions chatOptions = new OpenAiChatOptions();
-        chatOptions.setModel("gpt-4o-mini");
+//        OpenAiChatOptions chatOptions = new OpenAiChatOptions();
+//        chatOptions.setModel("gpt-4o-mini");
 
-        this.chatClient = chatClientBuilder
-                .defaultOptions(chatOptions)
-                .build();
-        this.openAiApi = openAiApi;
+        this.chatClient = chatClient;
+//        this.chatClient = chatClientBuilder
+//                .defaultOptions(chatOptions)
+//                .build();
+
         this.openAiImageModel = openAiImageModel;
         this.openAiAudioSpeechModel = openAiAudioSpeechModel;
-        this.vectorStore = vectorStore;
+        this.ocrApi = ocrApi;
+        this.vectorStore = PgVectorStore.builder(
+                jdbcTemplate, embeddingModel
+        ).build();
+
+        this.n8nCalendarTool = n8nCalendarTool;
     }
 
-    public Flux<String> chatWithAI(String message, HttpSession httpSession){
+//    public Flux<String> chatWithAI(String message, HttpSession httpSession){
+//
+//        MessageWindowChatMemory chatMemory = (MessageWindowChatMemory) httpSession.getAttribute("chatMemory");
+//
+//        if(chatMemory == null){
+//            chatMemory = MessageWindowChatMemory.builder()
+//                    .maxMessages(5)
+//                    .build();
+//
+//            httpSession.setAttribute("chatMemory", chatMemory);
+//        }
+//
+//        Flux<String> content = chatClient.prompt()
+//                .advisors(
+//                        MessageChatMemoryAdvisor.builder(chatMemory)
+//                                .build()
+//                )
+//                .user(message)
+//                .stream()
+//                .content()
+//                .map(str -> str.replace(" ", "\u00A0"));
+//
+//        return Flux.concat(
+//                content,
+//                Flux.just("__END__")
+//        );
+//    }
 
-        MessageWindowChatMemory chatMemory = (MessageWindowChatMemory) httpSession.getAttribute("chatMemory");
 
-        if(chatMemory == null){
-            chatMemory = MessageWindowChatMemory.builder()
-                    .maxMessages(5)
-                    .build();
+    public Mono<String> chatWithAI(String message){
 
-            httpSession.setAttribute("chatMemory", chatMemory);
-        }
 
-        Flux<String> content = chatClient.prompt()
-                .advisors(
-                        MessageChatMemoryAdvisor.builder(chatMemory)
-                                .build()
-                )
+        ChatClient.CallResponseSpec call = chatClient.prompt()
+                .system("""
+                        You are a scheduling assistant for Google Calendar via n8n.
+                        - If the user asks to add/update/delete an event, call the appropriate tool.
+                        - Resolve relative dates using Asia/Seoul (UTC+9).
+                        - Fill RFC3339 timestamps (e.g., 2025-08-13T15:00:00+09:00).
+                        - If info is missing (end time, timezone), make reasonable assumptions (1h duration, Asia/Seoul).
+                        - Never output raw JSON to the user; prefer calling the tool.
+                        - Always provide BOTH "title" and "description".
+                        - If the user provides only a title (e.g., "제목은 회의"), set description = title.
+                        - Extract title from patterns like "제목은 X(으)로".
+                        - Never leave title or description null or empty.
+                        """)
                 .user(message)
-                .stream()
-                .content()
-                .map(str -> str.replace(" ", "\u00A0"));
+                .tools(n8nCalendarTool)
+                .call();
 
-        return Flux.concat(
-                content,
-                Flux.just("__END__")
-        );
+        String content = call.content();
+
+        return Mono.just(content);
     }
+
+
 
     public String createImage(String message) {
 
@@ -202,5 +251,14 @@ public class ChatService {
                 .stream()
                 .map(document -> document.getText())
                 .collect(Collectors.joining());
+    }
+
+    public String ocrTest() {
+
+        File testImage = new File("C:/paddleOCR/test.jpg");
+        OcrDto results = ocrApi.ocrRequest(testImage);
+
+        return results.message().stream()
+                .collect(Collectors.joining(", "));
     }
 }

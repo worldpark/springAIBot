@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import spring.ai.chat.service.ChatService;
 
 @RequiredArgsConstructor
@@ -16,14 +17,14 @@ public class ChatController {
 
     private final ChatService chatService;
 
-    @GetMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<String> chatWithAI(
-            @RequestParam String message,
-            HttpSession httpSession
-    ){
-
-        return chatService.chatWithAI(message, httpSession);
-    }
+//    @GetMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+//    public Flux<String> chatWithAI(
+//            @RequestParam String message,
+//            HttpSession httpSession
+//    ){
+//
+//        return chatService.chatWithAI(message, httpSession);
+//    }
 
     @GetMapping("/image")
     public String createImage(
@@ -55,10 +56,15 @@ public class ChatController {
         return chatService.ragBot(message);
     }
 
-    @GetMapping("/front-test")
-    public String frontTest(
+    @GetMapping("/n8n-test")
+    public Mono<String> n8nTest(
             @RequestParam String message
     ){
-        return message + ", aiChat";
+        return chatService.chatWithAI(message);
+    }
+
+    @GetMapping("/ocr-test")
+    public String ocrTest(){
+        return chatService.ocrTest();
     }
 }

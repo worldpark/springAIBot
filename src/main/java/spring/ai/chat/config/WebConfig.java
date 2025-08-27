@@ -10,7 +10,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedOriginPatterns("https://kimjr.shop:8081", "https://kimjr.shop:8443")
+                .allowedOriginPatterns("https://kimjr.shop:8081", "https://kimjr.shop:8443", "http://localhost:5173")
                 .allowedMethods("GET", "POST", "OPTIONS")
                 .allowCredentials(true)
                 .maxAge(3000);
