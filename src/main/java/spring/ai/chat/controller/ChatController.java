@@ -52,7 +52,8 @@ public class ChatController {
             @RequestParam String message
     ){
 
-        return chatService.ragBot(message);
+//        return chatService.ragBot(message);
+        return chatService.elasticRagBot(message);
     }
 
     @GetMapping("/front-test")
